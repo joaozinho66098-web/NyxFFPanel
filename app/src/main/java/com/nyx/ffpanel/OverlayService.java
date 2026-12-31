@@ -77,6 +77,10 @@ public class OverlayService extends Service {
     private void initializeEngine() {
         String json = ConfigStore.readAsset(this, "offsets.json");
         NativeBridge.loadConfig(ConfigStore.toNativeConfig(json));
+        if (!RootShell.hasRoot()) {
+            setStatus("SEM ROOT — rode o jogo e o painel dentro do VMOS");
+            return;
+        }
         String target = ConfigStore.findRunningTarget();
         int pid = RootShell.pidOf(target.isEmpty() ? ConfigStore.TARGET_PACKAGES[0] : target);
         if (pid > 0) {
@@ -237,11 +241,13 @@ public class OverlayService extends Service {
         pollThread = new Thread(() -> {
             while (running) {
                 try {
-                    String pkg = ConfigStore.findRunningTarget();
-                    if (!pkg.isEmpty()) {
-                        int pid = RootShell.pidOf(pkg);
-                        if (pid > 0 && NativeBridge.status().contains("pid=0")) {
-                            NativeBridge.attach(pid);
+                    if (RootShell.hasRoot()) {
+                        String pkg = ConfigStore.findRunningTarget();
+                        if (!pkg.isEmpty()) {
+                            int pid = RootShell.pidOf(pkg);
+                            if (pid > 0 && NativeBridge.status().contains("pid=0")) {
+                                NativeBridge.attach(pid);
+                            }
                         }
                     }
 

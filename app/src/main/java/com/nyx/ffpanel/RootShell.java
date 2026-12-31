@@ -6,11 +6,38 @@ import java.io.InputStreamReader;
 
 public final class RootShell {
 
+    private static final String[] SU_PATHS = new String[] {
+            "su",
+            "/system/bin/su",
+            "/system/xbin/su",
+            "/sbin/su",
+            "/vendor/bin/su",
+            "/apex/com.android.runtime/bin/su",
+            "magisk"
+    };
+
+    private static volatile String suPath = null;
+    private static volatile boolean checked = false;
+
     private RootShell() {}
 
+    public static String suBinary() {
+        if (checked) return suPath;
+        for (String candidate : SU_PATHS) {
+            Result r = exec(candidate, "id");
+            if (r.exit == 0 && r.output.contains("uid=0")) {
+                suPath = candidate;
+                checked = true;
+                return suPath;
+            }
+        }
+        checked = true;
+        suPath = null;
+        return null;
+    }
+
     public static boolean hasRoot() {
-        Result r = run("id");
-        return r.exit == 0 && r.output.contains("uid=0");
+        return suBinary() != null;
     }
 
     public static int pidOf(String packageName) {
@@ -33,9 +60,15 @@ public final class RootShell {
     }
 
     public static Result run(String command) {
+        String su = suBinary();
+        if (su == null) return new Result(-1, "sem root / su indisponivel");
+        return exec(su, command);
+    }
+
+    private static Result exec(String su, String command) {
         Process process = null;
         try {
-            process = new ProcessBuilder("su", "-c", command)
+            process = new ProcessBuilder(su, "-c", command)
                     .redirectErrorStream(true)
                     .start();
             DataOutputStream stdin = new DataOutputStream(process.getOutputStream());

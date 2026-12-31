@@ -42,7 +42,10 @@ public class MainActivity extends AppCompatActivity {
 
         StringBuilder info = new StringBuilder();
         info.append(NativeBridge.stringFromJNI()).append('\n');
-        info.append("root: ").append(RootShell.hasRoot() ? "OK" : "sem root").append('\n');
+        boolean root = RootShell.hasRoot();
+        info.append("root: ").append(root
+                ? "OK (" + RootShell.suBinary() + ")"
+                : "SEM ROOT — use VMOS (root virtual, sem root no celular)").append('\n');
         String target = ConfigStore.findRunningTarget();
         info.append("alvo: ").append(target.isEmpty() ? "jogo não aberto" : target).append('\n');
         String json = ConfigStore.readAsset(this, "offsets.json");
