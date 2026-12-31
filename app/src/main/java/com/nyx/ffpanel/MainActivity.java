@@ -3,6 +3,9 @@ package com.nyx.ffpanel;
 import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.hardware.display.DisplayManager;
+import android.media.projection.MediaProjection;
+import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -16,20 +19,49 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 
+import rikka.shizuku.Shizuku;
+
 public class MainActivity extends AppCompatActivity {
 
+    private static final int SHIZUKU_REQ = 1001;
+
     private TextView statusText;
+    private MediaProjectionManager projectionManager;
+    private int captureResult = 0;
+    private Intent captureData = null;
+
     private final ActivityResultLauncher<Intent> overlayPermissionLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
                 if (canDrawOverlays()) {
-                    startOverlayService();
+                    requestShizukuThenStart();
                 } else {
                     Toast.makeText(this, R.string.permission_needed, Toast.LENGTH_LONG).show();
                 }
             });
 
+    private final ActivityResultLauncher<Intent> captureLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                    captureResult = result.getResultCode();
+                    captureData = result.getData();
+                    startOverlayService();
+                } else {
+                    Toast.makeText(this, "Permissão de captura negada", Toast.LENGTH_LONG).show();
+                }
+            });
+
     private final ActivityResultLauncher<String> notificationPermissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), ignored -> {});
+
+    private final Shizuku.OnRequestPermissionResultListener shizukuListener = (code, result) -> {
+        if (code == SHIZUKU_REQ) {
+            if (result == PackageManager.PERMISSION_GRANTED) {
+                requestCapture();
+            } else {
+                Toast.makeText(this, "Permita o Shizuku para usar sem root", Toast.LENGTH_LONG).show();
+            }
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -39,19 +71,10 @@ public class MainActivity extends AppCompatActivity {
         statusText = findViewById(R.id.statusText);
         Button btnStart = findViewById(R.id.btnStart);
         Button btnStop = findViewById(R.id.btnStop);
+        projectionManager = (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
 
-        StringBuilder info = new StringBuilder();
-        info.append(NativeBridge.stringFromJNI()).append('\n');
-        boolean root = RootShell.hasRoot();
-        info.append("root: ").append(root
-                ? "OK (" + RootShell.suBinary() + ")"
-                : "SEM ROOT — use VMOS (root virtual, sem root no celular)").append('\n');
-        String target = ConfigStore.findRunningTarget();
-        info.append("alvo: ").append(target.isEmpty() ? "jogo não aberto" : target).append('\n');
-        String json = ConfigStore.readAsset(this, "offsets.json");
-        NativeBridge.loadConfig(ConfigStore.toNativeConfig(json));
-        info.append(NativeBridge.status());
-        statusText.setText(info.toString());
+        Shizuku.addPermissionRequestResultListener(SHIZUKU_REQ, shizukuListener);
+        refreshStatus();
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
@@ -61,13 +84,59 @@ public class MainActivity extends AppCompatActivity {
 
         btnStart.setOnClickListener(v -> {
             if (canDrawOverlays()) {
-                startOverlayService();
+                requestShizukuThenStart();
             } else {
                 requestOverlayPermission();
             }
         });
 
         btnStop.setOnClickListener(v -> stopOverlayService());
+    }
+
+    @Override
+    protected void onDestroy() {
+        try { Shizuku.removePermissionRequestResultListener(SHIZUKU_REQ, shizukuListener); } catch (Throwable ignored) {}
+        super.onDestroy();
+    }
+
+    private void refreshStatus() {
+        StringBuilder info = new StringBuilder();
+        info.append(NativeBridge.stringFromJNI()).append('\n');
+        if (RootShell.hasRoot()) {
+            info.append("modo: root (").append(RootShell.suBinary()).append(")\n");
+        } else if (ShizukuBridge.available()) {
+            info.append("modo: Shizuku (sem root)\n");
+        } else if (ShizukuBridge.isInstalled()) {
+            info.append("modo: Shizuku instalado, permitir acesso\n");
+        } else {
+            info.append("modo: sem root — instale e ative o Shizuku\n");
+        }
+        String target = ConfigStore.findRunningTarget();
+        info.append("alvo: ").append(target.isEmpty() ? "jogo não aberto" : target).append('\n');
+        String json = ConfigStore.readAsset(this, "offsets.json");
+        NativeBridge.loadConfig(ConfigStore.toNativeConfig(json));
+        info.append(NativeBridge.status());
+        statusText.setText(info.toString());
+    }
+
+    private void requestShizukuThenStart() {
+        if (RootShell.hasRoot() || ShizukuBridge.available()) {
+            requestCapture();
+            return;
+        }
+        if (!ShizukuBridge.isInstalled()) {
+            Toast.makeText(this, "Instale o app Shizuku e ative a depuração sem fio", Toast.LENGTH_LONG).show();
+            return;
+        }
+        try {
+            Shizuku.requestPermission(SHIZUKU_REQ);
+        } catch (Throwable e) {
+            Toast.makeText(this, "Shizuku: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void requestCapture() {
+        captureLauncher.launch(projectionManager.createScreenCaptureIntent());
     }
 
     private boolean canDrawOverlays() {
@@ -82,6 +151,8 @@ public class MainActivity extends AppCompatActivity {
 
     private void startOverlayService() {
         Intent intent = new Intent(this, OverlayService.class);
+        intent.putExtra("capture_result", captureResult);
+        intent.putExtra("capture_data", captureData);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             startForegroundService(intent);
         } else {
@@ -94,5 +165,6 @@ public class MainActivity extends AppCompatActivity {
     private void stopOverlayService() {
         stopService(new Intent(this, OverlayService.class));
         statusText.setText("Painel parado.");
+        refreshStatus();
     }
 }

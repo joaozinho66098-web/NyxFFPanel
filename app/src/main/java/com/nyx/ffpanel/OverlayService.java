@@ -6,6 +6,9 @@ import android.app.NotificationManager;
 import android.app.Service;
 import android.content.Intent;
 import android.graphics.PixelFormat;
+import android.hardware.display.DisplayManager;
+import android.media.projection.MediaProjection;
+import android.media.projection.MediaProjectionManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -26,8 +29,11 @@ public class OverlayService extends Service {
 
     private static final String CHANNEL_ID = "nyx_ff_panel_channel";
     private static final int NOTIF_ID = 1001;
-    private static final int POLL_INTERVAL_MS = 16;
-    private static final int AIM_INTERVAL_MS = 160;
+    private static final int POLL_INTERVAL_MS = 24;
+    private static final int AIM_INTERVAL_MS = 170;
+    private static final int RECOIL_INTERVAL_MS = 120;
+    private static final int SPRINT_INTERVAL_MS = 900;
+    private static final int STATUS_INTERVAL_MS = 1000;
 
     private WindowManager windowManager;
     private View panelView;
@@ -41,6 +47,15 @@ public class OverlayService extends Service {
     private Thread pollThread;
     private volatile boolean running = false;
     private long lastAimAt = 0;
+    private long lastRecoilAt = 0;
+    private long lastSprintAt = 0;
+    private long lastStatusAt = 0;
+
+    private boolean rootMode;
+    private boolean shizukuMode;
+    private int currentPid = 0;
+    private int targetCount = 0;
+    private ScreenScanner scanner;
 
     @Override
     public IBinder onBind(Intent intent) {
@@ -48,13 +63,38 @@ public class OverlayService extends Service {
     }
 
     @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && scanner == null) {
+            int result = intent.getIntExtra("capture_result", 0);
+            Intent data = intent.getParcelableExtra("capture_data");
+            if (result != 0 && data != null) {
+                initScanner(result, data);
+            }
+        }
+        initializeEngine();
+        return START_STICKY;
+    }
+
+    @Override
     public void onCreate() {
         super.onCreate();
         startAsForeground();
+        rootMode = RootShell.hasRoot();
+        shizukuMode = !rootMode && ShizukuBridge.available();
         initializeEngine();
         createEspLayer();
         createPanel();
         startPolling();
+    }
+
+    private void initScanner(int resultCode, Intent data) {
+        try {
+            MediaProjectionManager mpm = (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
+            MediaProjection mp = mpm.getMediaProjection(resultCode, data);
+            if (mp != null) {
+                scanner = new ScreenScanner(this, mp);
+            }
+        } catch (Throwable ignored) {}
     }
 
     private void startAsForeground() {
@@ -75,16 +115,24 @@ public class OverlayService extends Service {
     }
 
     private void initializeEngine() {
+        rootMode = RootShell.hasRoot();
+        shizukuMode = !rootMode && ShizukuBridge.available();
         String json = ConfigStore.readAsset(this, "offsets.json");
         NativeBridge.loadConfig(ConfigStore.toNativeConfig(json));
-        if (!RootShell.hasRoot()) {
-            setStatus("SEM ROOT — rode o jogo e o painel dentro do VMOS");
+
+        if (!rootMode && !shizukuMode) {
+            setStatus("SEM ROOT — ative o Shizuku (depuração sem fio)");
             return;
         }
         String target = ConfigStore.findRunningTarget();
-        int pid = RootShell.pidOf(target.isEmpty() ? ConfigStore.TARGET_PACKAGES[0] : target);
+        int pid = rootMode ? RootShell.pidOf(target.isEmpty() ? ConfigStore.TARGET_PACKAGES[0] : target)
+                : ShizukuBridge.pidOf(target.isEmpty() ? ConfigStore.TARGET_PACKAGES[0] : target);
         if (pid > 0) {
-            NativeBridge.attach(pid);
+            currentPid = pid;
+            if (rootMode) NativeBridge.attach(pid);
+        }
+        if (shizukuMode && scanner == null) {
+            setStatus("Shizuku OK — toque INICIAR para liberar captura de tela");
         }
     }
 
@@ -204,8 +252,10 @@ public class OverlayService extends Service {
     }
 
     private void setStatus(String text) {
+        String mode = rootMode ? "root" : (shizukuMode ? "shizuku" : "sem permissão");
+        String full = text + " | " + mode + " pid=" + currentPid + " alvos=" + targetCount;
         mainHandler.post(() -> {
-            if (statusLine != null) statusLine.setText(text + " | " + NativeBridge.status());
+            if (statusLine != null) statusLine.setText(full);
         });
     }
 
@@ -239,44 +289,104 @@ public class OverlayService extends Service {
     private void startPolling() {
         running = true;
         pollThread = new Thread(() -> {
+            float[] espBuf = new float[EspOverlayView.maxTargets() * 6];
             while (running) {
                 try {
-                    if (RootShell.hasRoot()) {
+                    int w = getResources().getDisplayMetrics().widthPixels;
+                    int h = getResources().getDisplayMetrics().heightPixels;
+                    long now = System.currentTimeMillis();
+                    boolean espOn = NativeBridge.getEsp();
+                    boolean aimOn = NativeBridge.getAimbot() || NativeBridge.getAimlock();
+
+                    if (rootMode) {
                         String pkg = ConfigStore.findRunningTarget();
                         if (!pkg.isEmpty()) {
                             int pid = RootShell.pidOf(pkg);
                             if (pid > 0 && NativeBridge.status().contains("pid=0")) {
                                 NativeBridge.attach(pid);
+                                currentPid = pid;
                             }
                         }
-                    }
-
-                    int w = getResources().getDisplayMetrics().widthPixels;
-                    int h = getResources().getDisplayMetrics().heightPixels;
-
-                    boolean espOn = NativeBridge.getEsp();
-                    boolean aimOn = NativeBridge.getAimbot() || NativeBridge.getAimlock();
-                    if (espOn || aimOn) {
-                        int count = NativeBridge.collectEsp(
-                                espView.buffer(), EspOverlayView.maxTargets(), w, h);
-                        mainHandler.post(() -> espView.update(
-                                espOn ? count : 0, NativeBridge.getFov(), espOn, true));
-                        if (aimOn && System.currentTimeMillis() - lastAimAt >= AIM_INTERVAL_MS) {
-                            float[] target = NativeBridge.findAimTarget(w, h);
-                            if (target != null) {
-                                RootShell.swipe(w / 2, h / 2,
-                                        Math.round(target[0]), Math.round(target[1]), 40);
-                                lastAimAt = System.currentTimeMillis();
+                        if (espOn || aimOn) {
+                            targetCount = NativeBridge.collectEsp(
+                                    espBuf, EspOverlayView.maxTargets(), w, h);
+                            mainHandler.post(() -> espView.update(
+                                    espOn ? targetCount : 0, NativeBridge.getFov(), espOn, true));
+                            if (aimOn && now - lastAimAt >= AIM_INTERVAL_MS) {
+                                float[] target = NativeBridge.findAimTarget(w, h);
+                                if (target != null) {
+                                    RootShell.swipe(w / 2, h / 2,
+                                            Math.round(target[0]), Math.round(target[1]), 40);
+                                    lastAimAt = now;
+                                }
                             }
+                        } else {
+                            mainHandler.post(() -> espView.update(0, NativeBridge.getFov(), false, true));
+                        }
+                    } else if (shizukuMode) {
+                        if (NativeBridge.getAntiban() && now - lastStatusAt >= STATUS_INTERVAL_MS) {
+                            ShizukuBridge.available();
+                            String pkg = ConfigStore.findRunningTarget();
+                            currentPid = pkg.isEmpty() ? 0 : ShizukuBridge.pidOf(pkg);
+                        }
+                        if (scanner != null && (espOn || aimOn || NativeBridge.getNoRecoil())) {
+                            targetCount = scanner.scan(espBuf, EspOverlayView.maxTargets());
+                            final int shown = espOn ? targetCount : 0;
+                            mainHandler.post(() -> espView.update(
+                                    shown, NativeBridge.getFov(), espOn, true));
+
+                            if (aimOn && targetCount > 0 && now - lastAimAt >= AIM_INTERVAL_MS) {
+                                float fovRad = NativeBridge.getFov() * 0.01f * Math.min(w, h);
+                                int best = -1;
+                                float bestDist = Float.MAX_VALUE;
+                                for (int i = 0; i < targetCount; i++) {
+                                    int o = i * 6;
+                                    float dx = espBuf[o] - w * 0.5f;
+                                    float dy = (espBuf[o + 1] - espBuf[o + 3] * 0.55f) - h * 0.5f;
+                                    float d = (float) Math.hypot(dx, dy);
+                                    if (d <= fovRad && d < bestDist) {
+                                        bestDist = d;
+                                        best = i;
+                                    }
+                                }
+                                if (best >= 0) {
+                                    int o = best * 6;
+                                    int tx = Math.round(espBuf[o]);
+                                    int ty = Math.round(espBuf[o + 1] - espBuf[o + 3] * 0.55f);
+                                    ShizukuBridge.swipe(w / 2, h / 2, tx, ty, 40);
+                                    lastAimAt = now;
+                                }
+                            }
+                            if (NativeBridge.getNoRecoil() && now - lastRecoilAt >= RECOIL_INTERVAL_MS
+                                    && scanner.muzzleFlash()) {
+                                ShizukuBridge.swipe(w / 2, h / 2, w / 2, h / 2 + 30, 30);
+                                lastRecoilAt = now;
+                            }
+                        } else {
+                            targetCount = 0;
+                            mainHandler.post(() -> espView.update(0, NativeBridge.getFov(), false, true));
+                        }
+                        if (NativeBridge.getSpeed() && now - lastSprintAt >= SPRINT_INTERVAL_MS) {
+                            int jx = (int) (w * 0.16f);
+                            ShizukuBridge.swipe(jx, (int) (h * 0.78f), jx, (int) (h * 0.60f), 650);
+                            lastSprintAt = now;
                         }
                     } else {
                         mainHandler.post(() -> espView.update(0, NativeBridge.getFov(), false, true));
+                    }
+
+                    if (now - lastStatusAt >= STATUS_INTERVAL_MS) {
+                        lastStatusAt = now;
+                        String label = rootMode ? "root"
+                                : (shizukuMode ? (scanner == null ? "Shizuku (sem captura)" : "Shizuku ativo")
+                                        : "sem permissão");
+                        setStatus(label);
                     }
                     Thread.sleep(POLL_INTERVAL_MS);
                 } catch (InterruptedException e) {
                     break;
                 } catch (Throwable ignored) {
-                    try { Thread.sleep(100); } catch (InterruptedException e) { break; }
+                    try { Thread.sleep(120); } catch (InterruptedException e) { break; }
                 }
             }
         }, "nyx-esp-loop");
@@ -287,7 +397,11 @@ public class OverlayService extends Service {
     public void onDestroy() {
         running = false;
         if (pollThread != null) pollThread.interrupt();
-        NativeBridge.detach();
+        if (rootMode) NativeBridge.detach();
+        if (scanner != null) {
+            try { scanner.close(); } catch (Throwable ignored) {}
+            scanner = null;
+        }
         if (windowManager != null) {
             if (panelView != null) {
                 try { windowManager.removeView(panelView); } catch (Exception ignored) {}

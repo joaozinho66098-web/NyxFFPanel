@@ -70,8 +70,11 @@ public final class ConfigStore {
     }
 
     public static String findRunningTarget() {
+        boolean root = RootShell.hasRoot();
+        boolean shizuku = !root && ShizukuBridge.available();
         for (String pkg : TARGET_PACKAGES) {
-            int pid = RootShell.pidOf(pkg);
+            int pid = root ? RootShell.pidOf(pkg)
+                    : (shizuku ? ShizukuBridge.pidOf(pkg) : 0);
             if (pid > 0) return pkg;
         }
         return "";
