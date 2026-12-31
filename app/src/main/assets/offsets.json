@@ -1,0 +1,60 @@
+{
+  "_build": "Free Fire 1.135.1 (arm64-v8a), libil2cpp.so 181345528 bytes, global-metadata.dat 45771520 bytes (XOR 0x66 nos primeiros 0x1000 bytes)",
+  "_targets": ["com.dts.freefiremax", "com.dts.freefireth"],
+  "_notes": "Preencha com os RVAs (endereco - base do libil2cpp.so) do build exato do jogo no seu dispositivo. Valores 0 significam desativado. Identificadores confirmados no metadata deste build: hipRecoilPitchMax, hipRecoilYawScale, adsRecoilPitchCurve, recoilReturnTime, moveSpeedScale, m_MoveSpeed, MoveSpeedMultiplier.",
+  "_anchors": {
+    "method_pointer_table_vaddr": "0xA6BA7F8",
+    "method_pointer_count": "345319",
+    "metadata_field_table": "0x1EF4EFC",
+    "metadata_field_record_size": "12",
+    "metadata_field_count": "328907",
+    "metadata_method_table": "0xA55D8C",
+    "metadata_method_record_size": "40",
+    "metadata_string_pool": "0x1F9A58",
+    "field_tokens": {
+      "moveSpeedScale": "0x04000268",
+      "MoveSpeedMultiplier": "0x04001CF4",
+      "adsRecoilPitchCurve": "0x04010E48",
+      "hipRecoilPitchMax": "0x04010E64",
+      "hipRecoilYawScale": "0x04010E6E",
+      "hipRecoilPitchMin": "0x04010E7E",
+      "recoilReturnTime": "0x04010E87",
+      "m_MoveSpeed": "0x04045D59"
+    }
+  },
+  "module": "libil2cpp.so",
+  "entity": {
+    "list": "0x0",
+    "count": "0x0",
+    "pointer_array": "1",
+    "stride": "0x0",
+    "pos": "0x0",
+    "health": "0x0",
+    "team": "0x0",
+    "alive": "0x0"
+  },
+  "view": {
+    "matrix": "0x0",
+    "local_team": "0"
+  },
+  "patches": {
+    "aimbot": [
+      { "rva": "0x0", "bytes": "" }
+    ],
+    "aimlock": [
+      { "rva": "0x0", "bytes": "" }
+    ],
+    "esp": [
+      { "rva": "0x0", "bytes": "" }
+    ],
+    "norecoil": [
+      { "rva": "0x0", "bytes": "" }
+    ],
+    "speed": [
+      { "rva": "0x0", "bytes": "" }
+    ],
+    "antiban": [
+      { "rva": "0x0", "bytes": "" }
+    ]
+  }
+}
