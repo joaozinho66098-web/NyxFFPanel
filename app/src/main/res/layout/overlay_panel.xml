@@ -129,6 +129,19 @@
                 android:progress="90" />
 
             <TextView
+                android:id="@+id/btnCalibrate"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="CALIBRAR COR DO INIMIGO"
+                android:textColor="#FFD54F"
+                android:textStyle="bold"
+                android:textSize="12sp"
+                android:gravity="center"
+                android:padding="8dp"
+                android:layout_marginTop="6dp"
+                android:background="#22444444" />
+
+            <TextView
                 android:id="@+id/statusLine"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
