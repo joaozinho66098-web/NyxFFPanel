@@ -44,6 +44,13 @@ public class MainActivity extends AppCompatActivity {
                 if (result.getResultCode() == RESULT_OK && result.getData() != null) {
                     captureResult = result.getResultCode();
                     captureData = result.getData();
+                    try {
+                        MediaProjection mp = projectionManager.getMediaProjection(captureResult, captureData);
+                        if (mp != null) ProjectionHolder.set(mp);
+                        else ProjectionHolder.error("getMediaProjection retornou null");
+                    } catch (Throwable e) {
+                        ProjectionHolder.error("captura: " + e.getMessage());
+                    }
                     startOverlayService();
                 } else {
                     Toast.makeText(this, "Permissão de captura negada", Toast.LENGTH_LONG).show();

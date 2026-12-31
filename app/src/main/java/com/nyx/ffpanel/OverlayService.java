@@ -81,6 +81,7 @@ public class OverlayService extends Service {
         startAsForeground();
         rootMode = RootShell.hasRoot();
         shizukuMode = !rootMode && ShizukuBridge.available();
+        if (shizukuMode && ProjectionHolder.peek() != null) initScanner(0, null);
         initializeEngine();
         createEspLayer();
         createPanel();
@@ -89,12 +90,21 @@ public class OverlayService extends Service {
 
     private void initScanner(int resultCode, Intent data) {
         try {
-            MediaProjectionManager mpm = (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
-            MediaProjection mp = mpm.getMediaProjection(resultCode, data);
+            MediaProjection mp = ProjectionHolder.take();
+            if (mp == null && resultCode != 0 && data != null) {
+                MediaProjectionManager mpm =
+                        (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
+                mp = mpm.getMediaProjection(resultCode, data);
+            }
             if (mp != null) {
                 scanner = new ScreenScanner(this, mp);
+                ProjectionHolder.error("");
+            } else {
+                ProjectionHolder.error("sem objeto MediaProjection");
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable e) {
+            ProjectionHolder.error(String.valueOf(e.getMessage()));
+        }
     }
 
     private void startAsForeground() {
@@ -397,7 +407,10 @@ public class OverlayService extends Service {
                     if (now - lastStatusAt >= STATUS_INTERVAL_MS) {
                         lastStatusAt = now;
                         String label = rootMode ? "root"
-                                : (shizukuMode ? (scanner == null ? "Shizuku (sem captura)"
+                                : (shizukuMode ? (scanner == null
+                                        ? ("Shizuku sem captura" +
+                                            (ProjectionHolder.lastError().isEmpty()
+                                                ? " — toque INICIAR" : " — " + ProjectionHolder.lastError()))
                                         : (scanner.isCalibrated() ? "Shizuku calibrado" : "Shizuku ativo"))
                                         : "sem permissão");
                         setStatus(label);
