@@ -73,7 +73,7 @@ public class MainActivity extends AppCompatActivity {
         Button btnStop = findViewById(R.id.btnStop);
         projectionManager = (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
 
-        Shizuku.addPermissionRequestResultListener(SHIZUKU_REQ, shizukuListener);
+        Shizuku.addRequestPermissionResultListener(shizukuListener);
         refreshStatus();
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -95,7 +95,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
-        try { Shizuku.removePermissionRequestResultListener(SHIZUKU_REQ, shizukuListener); } catch (Throwable ignored) {}
+        try { Shizuku.removeRequestPermissionResultListener(shizukuListener); } catch (Throwable ignored) {}
         super.onDestroy();
     }
 
