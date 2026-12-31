@@ -20,6 +20,17 @@ public final class EspOverlayView extends View {
     private final Paint healthPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fovPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint crossPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private OnPickListener pickListener;
+    private boolean picking = false;
+
+    public interface OnPickListener {
+        void onPick(float x, float y);
+    }
+
+    public void setPicking(boolean enabled, OnPickListener listener) {
+        this.picking = enabled;
+        this.pickListener = listener;
+    }
 
     public EspOverlayView(Context context) {
         this(context, null);
@@ -27,6 +38,7 @@ public final class EspOverlayView extends View {
 
     public EspOverlayView(Context context, AttributeSet attrs) {
         super(context, attrs);
+        setLayerType(View.LAYER_TYPE_HARDWARE, null);
         boxPaint.setColor(Color.parseColor("#FF3D3D"));
         boxPaint.setStyle(Paint.Style.STROKE);
         boxPaint.setStrokeWidth(2f);
@@ -85,6 +97,22 @@ public final class EspOverlayView extends View {
                 canvas.drawRect(left, top - 6f, left + barW * pct, top - 3f, healthPaint);
             }
         }
+    }
+
+    @Override
+    public boolean performClick() {
+        return super.performClick();
+    }
+
+    @Override
+    public boolean onTouchEvent(android.view.MotionEvent event) {
+        if (picking && event.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+            if (pickListener != null) pickListener.onPick(event.getX(), event.getY());
+            picking = false;
+            performClick();
+            return true;
+        }
+        return super.onTouchEvent(event);
     }
 
     public float[] buffer() {

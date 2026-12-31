@@ -29,11 +29,11 @@ public class OverlayService extends Service {
 
     private static final String CHANNEL_ID = "nyx_ff_panel_channel";
     private static final int NOTIF_ID = 1001;
-    private static final int POLL_INTERVAL_MS = 24;
-    private static final int AIM_INTERVAL_MS = 170;
-    private static final int RECOIL_INTERVAL_MS = 120;
-    private static final int SPRINT_INTERVAL_MS = 900;
-    private static final int STATUS_INTERVAL_MS = 1000;
+    private static final int POLL_INTERVAL_MS = 130;
+    private static final int AIM_INTERVAL_MS = 220;
+    private static final int RECOIL_INTERVAL_MS = 160;
+    private static final int SPRINT_INTERVAL_MS = 1200;
+    private static final int STATUS_INTERVAL_MS = 2000;
 
     private WindowManager windowManager;
     private View panelView;
@@ -191,6 +191,7 @@ public class OverlayService extends Service {
         TextView btnClose = root.findViewById(R.id.btnClose);
         TextView btnMinimize = root.findViewById(R.id.btnMinimize);
         TextView btnRefresh = root.findViewById(R.id.btnRefresh);
+        TextView btnCalibrate = root.findViewById(R.id.btnCalibrate);
         ViewGroup panelRoot = root.findViewById(R.id.panelRoot);
 
         swAimbot.setChecked(NativeBridge.getAimbot());
@@ -240,6 +241,7 @@ public class OverlayService extends Service {
         });
 
         btnRefresh.setOnClickListener(v -> initializeEngine());
+        btnCalibrate.setOnClickListener(v -> beginCalibration());
         btnClose.setOnClickListener(v -> stopSelf());
 
         btnMinimize.setOnClickListener(v -> {
@@ -249,6 +251,22 @@ public class OverlayService extends Service {
             }
             btnMinimize.setText(minimized ? "+" : "—");
         });
+    }
+
+    private void beginCalibration() {
+        if (scanner == null) {
+            setStatus("Calibração precisa do Shizuku + captura ativa");
+            return;
+        }
+        espParams.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        try { windowManager.updateViewLayout(espView, espParams); } catch (Throwable ignored) {}
+        espView.setPicking(true, (x, y) -> {
+            boolean ok = scanner.calibrateAt(x, y);
+            espParams.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+            try { windowManager.updateViewLayout(espView, espParams); } catch (Throwable ignored) {}
+            setStatus(ok ? "Cor do inimigo calibrada" : "Toque numa cor mais viva");
+        });
+        setStatus("Toque em cima de um inimigo para calibrar");
     }
 
     private void setStatus(String text) {
@@ -289,6 +307,7 @@ public class OverlayService extends Service {
     private void startPolling() {
         running = true;
         pollThread = new Thread(() -> {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
             float[] espBuf = new float[EspOverlayView.maxTargets() * 6];
             while (running) {
                 try {
@@ -358,7 +377,7 @@ public class OverlayService extends Service {
                                 }
                             }
                             if (NativeBridge.getNoRecoil() && now - lastRecoilAt >= RECOIL_INTERVAL_MS
-                                    && scanner.muzzleFlash()) {
+                                    && scanner.lastMuzzleFlash()) {
                                 ShizukuBridge.swipe(w / 2, h / 2, w / 2, h / 2 + 30, 30);
                                 lastRecoilAt = now;
                             }
@@ -378,7 +397,8 @@ public class OverlayService extends Service {
                     if (now - lastStatusAt >= STATUS_INTERVAL_MS) {
                         lastStatusAt = now;
                         String label = rootMode ? "root"
-                                : (shizukuMode ? (scanner == null ? "Shizuku (sem captura)" : "Shizuku ativo")
+                                : (shizukuMode ? (scanner == null ? "Shizuku (sem captura)"
+                                        : (scanner.isCalibrated() ? "Shizuku calibrado" : "Shizuku ativo"))
                                         : "sem permissão");
                         setStatus(label);
                     }
