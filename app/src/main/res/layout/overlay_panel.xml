@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/panelRoot"
+    android:layout_width="280dp"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@drawable/panel_bg">
+
+    <LinearLayout
+        android:id="@+id/header"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingBottom="6dp">
+
+        <TextView
+            android:id="@+id/title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="NYX FF PANEL"
+            android:textColor="#FFFFFF"
+            android:textStyle="bold"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/btnRefresh"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="↻"
+            android:textColor="#69F0AE"
+            android:textSize="16sp"
+            android:paddingLeft="8dp"
+            android:paddingRight="8dp" />
+
+        <TextView
+            android:id="@+id/btnMinimize"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="—"
+            android:textColor="#FFFFFF"
+            android:textSize="18sp"
+            android:paddingLeft="10dp"
+            android:paddingRight="10dp" />
+
+        <TextView
+            android:id="@+id/btnClose"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="X"
+            android:textColor="#FF5252"
+            android:textStyle="bold"
+            android:textSize="14sp"
+            android:paddingLeft="8dp" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="#33FFFFFF"
+        android:layout_marginBottom="8dp" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <Switch
+                android:id="@+id/swAimbot"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/aimbot"
+                android:textColor="#FFFFFF" />
+
+            <Switch
+                android:id="@+id/swAimlock"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/aimlock"
+                android:textColor="#FFFFFF" />
+
+            <Switch
+                android:id="@+id/swEsp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/esp"
+                android:textColor="#FFFFFF" />
+
+            <Switch
+                android:id="@+id/swNoRecoil"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/norecoil"
+                android:textColor="#FFFFFF" />
+
+            <Switch
+                android:id="@+id/swSpeed"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/speed"
+                android:textColor="#FFFFFF" />
+
+            <Switch
+                android:id="@+id/swAntiban"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/antiban"
+                android:textColor="#FFFFFF"
+                android:checked="true" />
+
+            <TextView
+                android:id="@+id/fovLabel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="FOV: 90"
+                android:textColor="#B0B0B0"
+                android:layout_marginTop="8dp" />
+
+            <SeekBar
+                android:id="@+id/seekFov"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:max="180"
+                android:progress="90" />
+
+            <TextView
+                android:id="@+id/statusLine"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Status: pronto"
+                android:textColor="#69F0AE"
+                android:textSize="12sp"
+                android:layout_marginTop="8dp" />
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>
